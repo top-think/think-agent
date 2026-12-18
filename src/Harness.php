@@ -454,7 +454,8 @@ abstract class Harness extends Agent
 
             if (!$this->stopped) {
                 $data['chunks'] = array_values($this->chunks);
-                $data['status'] = self::STATUS_COMPLETED;
+                // Suspend 会结束迭代并将 iterable 置为 false
+                $data['status'] = $this->iterable ? self::STATUS_COMPLETED : self::STATUS_SUSPEND;
             }
 
             try {
