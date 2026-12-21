@@ -27,13 +27,10 @@ abstract class Agent
     protected $round = 0;
     protected $chunks = [];
     protected $functions = [];
-    protected $plugins = [];
-    protected $mcpServers = [];
     protected $tools = [];
 
     protected $functionHooks = [];
 
-    protected $canUseTool = false;
     protected $iterable = true;
     protected $stopped = false;
 
@@ -81,7 +78,6 @@ abstract class Agent
             yield from $this->delegate($this->start($params));
 
             if ($this->iterable) {
-                $this->buildTools();
                 $messages = yield from $this->delegate($this->buildPromptMessages());
 
                 yield from $this->iteration($messages);
@@ -98,8 +94,7 @@ abstract class Agent
             $this->occupied  = 0;
             $this->iterable  = true;
             $this->chunks    = [];
-            $this->functions = [];
-            $this->plugins   = [];
+            $this->resetTools();
         }
     }
 
@@ -137,7 +132,20 @@ abstract class Agent
 
     protected function addFunction($key, FunctionCall $func, $args = [])
     {
+        $definition = $func->toLlm($key);
         $this->functions[$key] = [$func, $args];
+
+        foreach ($this->tools as $index => $tool) {
+            if (($tool['type'] ?? null) === 'function'
+                && ($tool['function']['name'] ?? null) === $key
+            ) {
+                $this->tools[$index] = $definition;
+
+                return $this;
+            }
+        }
+
+        $this->tools[] = $definition;
 
         return $this;
     }
@@ -163,10 +171,15 @@ abstract class Agent
 
     protected function addMcpServer($name, $url, $options = [])
     {
-        $this->mcpServers[] = [
+        $server = [
             'name' => $name,
             'url'  => $url,
             ...$options,
+        ];
+
+        $this->tools[] = [
+            'type' => 'mcp',
+            'mcp'  => $server,
         ];
 
         return $this;
@@ -174,45 +187,25 @@ abstract class Agent
 
     protected function addPlugin($name, $tool, $args = [], $others = [])
     {
-        $this->plugins[] = [
+        $plugin = [
             'name' => $name,
             'tool' => $tool,
             'args' => $args,
             ...$others,
         ];
 
+        $this->tools[] = [
+            'type'   => 'plugin',
+            'plugin' => $plugin,
+        ];
+
         return $this;
     }
 
-    protected function buildTools()
+    protected function resetTools()
     {
-        if (!$this->canUseTool) {
-            return;
-        }
-
-        $tools = [];
-
-        foreach ($this->plugins as $plugin) {
-            $tools[] = [
-                'type'   => 'plugin',
-                'plugin' => $plugin,
-            ];
-        }
-
-        foreach ($this->mcpServers as $server) {
-            $tools[] = [
-                'type' => 'mcp',
-                'mcp'  => $server,
-            ];
-        }
-
-        foreach ($this->functions as $name => $function) {
-            /** @var FunctionCall $object */
-            [$object] = $function;
-            $tools[] = $object->toLlm($name);
-        }
-
-        $this->tools = $tools;
+        $this->functions = [];
+        $this->tools = [];
     }
 
     protected function getSystemVars()
@@ -255,10 +248,6 @@ abstract class Agent
                 continue;
             }
             if (!empty($chunk['tools'])) {
-                if (!$this->canUseTool) {
-                    break;
-                }
-
                 $calls     = [];
                 $responses = [];
 

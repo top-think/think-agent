@@ -45,7 +45,6 @@ class MyAgent extends Agent
 
     protected function init($params)
     {
-        $this->canUseTool = true;
         $this->userInput  = $params['input'] ?? '';
     }
 
@@ -147,7 +146,6 @@ WebSocket 模式的连接和调用必须运行在 Swoole 协程中。文件上�
 | 属性 | 说明 |
 |------|------|
 | `$config` | 模型和历史配置 |
-| `$canUseTool` | 是否允许工具调用 |
 | `$extraParams` | 附加的模型请求参数 |
 
 ### Harness（智能体运行基类）
@@ -410,6 +408,8 @@ protected function init($params)
     $this->addFunction('get_weather', new WeatherTool());
 }
 ```
+
+工具注册时会立即写入当前智能体的模型工具列表，无需手动构建。运行过程中新增工具后，新工具从下一轮模型请求开始生效。
 
 工具钩子，在工具执行后触发自定义逻辑：
 

@@ -29,8 +29,6 @@ abstract class Harness extends Agent
         ],
     ];
 
-    protected $canUseTool = true;
-
     /** @var Conversation */
     protected $conversation;
 
