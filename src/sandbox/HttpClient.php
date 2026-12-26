@@ -67,18 +67,22 @@ class HttpClient extends Client
             'json' => $data, 'stream' => true,
         ])->getBody();
 
-        $buffer = '';
-        while (!$stream->eof()) {
-            $buffer .= $stream->read(8192);
-            while (($pos = strpos($buffer, "\n\n")) !== false) {
-                $event = trim(substr($buffer, 0, $pos));
-                $buffer = substr($buffer, $pos + 2);
-                if (!str_starts_with($event, 'data:')) continue;
-                $data = json_decode(ltrim(substr($event, 5)), true);
-                if (!is_array($data)) continue;
-                yield $data;
-                if (in_array($data['type'] ?? null, ['exit', 'error'], true)) return;
+        try {
+            $buffer = '';
+            while (!$stream->eof()) {
+                $buffer .= $stream->read(1);
+                while (($pos = strpos($buffer, "\n\n")) !== false) {
+                    $event = trim(substr($buffer, 0, $pos));
+                    $buffer = substr($buffer, $pos + 2);
+                    if (!str_starts_with($event, 'data:')) continue;
+                    $data = json_decode(ltrim(substr($event, 5)), true);
+                    if (!is_array($data)) continue;
+                    yield $data;
+                    if (in_array($data['type'] ?? null, ['exit', 'error'], true)) return;
+                }
             }
+        } finally {
+            $stream->close();
         }
     }
 
